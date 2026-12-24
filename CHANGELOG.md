@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.6](https://github.com/RakuenSoftware/smoothfs/compare/v0.3.5...v0.3.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* declare smoothfs_flock prototype and cut Linux 7.4 compatible release ([2c4bee5](https://github.com/RakuenSoftware/smoothfs/commit/2c4bee515266f5fe40f5cbdf48503df0253e9bd0))
+* declare smoothfs_flock prototype and cut Linux 7.4 compatible release ([3a85197](https://github.com/RakuenSoftware/smoothfs/commit/3a851977475ecffbb95bc44c4a0fd51c901d9e23))
+
 ## [0.3.5](https://github.com/RakuenSoftware/smoothfs/compare/v0.3.4...v0.3.5) (2026-10-31)
 
 
