@@ -698,6 +698,9 @@ int smoothfs_lookup_rel_across_tiers(struct smoothfs_sb_info *sbi,
 extern const struct file_operations          smoothfs_file_ops;
 extern const struct address_space_operations smoothfs_aops;
 
+/* lock.c */
+int smoothfs_flock(struct file *file, int cmd, struct file_lock *fl);
+
 /* dir.c */
 extern const struct file_operations smoothfs_dir_ops;
 
