@@ -54,7 +54,7 @@ static int generic_xattr_get(const struct xattr_handler *handler,
 }
 
 static int generic_xattr_set(const struct xattr_handler *handler,
-			     struct mnt_idmap *idmap,
+			     smoothfs_idmap_t *idmap,
 			     struct dentry *dentry, struct inode *inode,
 			     const char *name, const void *value, size_t size,
 			     int flags)
@@ -160,7 +160,7 @@ static int trusted_xattr_get(const struct xattr_handler *handler,
 }
 
 static int trusted_xattr_set(const struct xattr_handler *handler,
-			     struct mnt_idmap *idmap,
+			     smoothfs_idmap_t *idmap,
 			     struct dentry *dentry, struct inode *inode,
 			     const char *name, const void *value, size_t size,
 			     int flags)

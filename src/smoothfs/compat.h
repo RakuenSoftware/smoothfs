@@ -60,6 +60,46 @@
 #include <linux/namei.h>
 #include <linux/filelock.h>
 
+/* ---------- const smoothfs_idmap_t * (7.4+) ----------
+ * Linux 7.4 made smoothfs_idmap_t * const across VFS inode/xattr/ACL
+ * callbacks and nop_mnt_idmap. Using smoothfs_idmap_t keeps every .c file
+ * free of #if LINUX_VERSION_CODE while compiling cleanly on both <7.4 and 7.4+.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+typedef const struct mnt_idmap smoothfs_idmap_t;
+#else
+typedef struct mnt_idmap smoothfs_idmap_t;
+#endif
+
+/* ---------- inode_operations->create signature (7.3+) ----------
+ * Linux 7.3 removed the trailing `bool excl` parameter from
+ * inode_operations->create(). Use SMOOTHFS_COMPAT_CREATE_WRAPPER so
+ * inode.c stays free of #if LINUX_VERSION_CODE.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+#define SMOOTHFS_COMPAT_CREATE_WRAPPER(fn, inner_fn)			\
+static int fn(smoothfs_idmap_t *idmap, struct inode *dir,		\
+	      struct dentry *dentry, umode_t mode)			\
+{									\
+	const struct cred *old =					\
+		override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);	\
+	int err = inner_fn(idmap, dir, dentry, mode, false);		\
+	revert_creds(old);						\
+	return err;							\
+}
+#else
+#define SMOOTHFS_COMPAT_CREATE_WRAPPER(fn, inner_fn)			\
+static int fn(smoothfs_idmap_t *idmap, struct inode *dir,		\
+	      struct dentry *dentry, umode_t mode, bool excl)		\
+{									\
+	const struct cred *old =					\
+		override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);	\
+	int err = inner_fn(idmap, dir, dentry, mode, excl);		\
+	revert_creds(old);						\
+	return err;							\
+}
+#endif
+
 /* ---------- dentry-op installation ----------
  * 6.18: set_default_d_op(sb, ops)
  * pre-6.18: sb->s_d_op = ops
@@ -109,7 +149,7 @@ static inline ssize_t smoothfs_compat_write_iter(struct file *lower,
  * touching the caller's dentry.
  */
 static inline struct dentry *
-smoothfs_compat_lookup(struct mnt_idmap *idmap, const struct qstr *name,
+smoothfs_compat_lookup(smoothfs_idmap_t *idmap, const struct qstr *name,
 		       struct dentry *parent)
 {
 	struct qstr local = { .name = name->name, .len = name->len,
@@ -119,7 +159,7 @@ smoothfs_compat_lookup(struct mnt_idmap *idmap, const struct qstr *name,
 }
 
 static inline int
-smoothfs_compat_create(struct mnt_idmap *idmap, struct inode *dir,
+smoothfs_compat_create(smoothfs_idmap_t *idmap, struct inode *dir,
 		       struct dentry *dentry, umode_t mode, bool excl)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
@@ -142,7 +182,7 @@ smoothfs_compat_create(struct mnt_idmap *idmap, struct inode *dir,
  * must not dput the original on replacement/error, or unlock on error.
  */
 static inline struct dentry *
-smoothfs_compat_mkdir(struct mnt_idmap *idmap, struct inode *dir,
+smoothfs_compat_mkdir(smoothfs_idmap_t *idmap, struct inode *dir,
 		      struct dentry *dentry, umode_t mode)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
@@ -168,7 +208,7 @@ smoothfs_compat_mkdir(struct mnt_idmap *idmap, struct inode *dir,
 }
 
 static inline int
-smoothfs_compat_mknod(struct mnt_idmap *idmap, struct inode *dir,
+smoothfs_compat_mknod(smoothfs_idmap_t *idmap, struct inode *dir,
 		      struct dentry *dentry, umode_t mode, dev_t rdev)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
@@ -179,7 +219,7 @@ smoothfs_compat_mknod(struct mnt_idmap *idmap, struct inode *dir,
 }
 
 static inline int
-smoothfs_compat_symlink(struct mnt_idmap *idmap, struct inode *dir,
+smoothfs_compat_symlink(smoothfs_idmap_t *idmap, struct inode *dir,
 			struct dentry *dentry, const char *symname)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
@@ -190,7 +230,7 @@ smoothfs_compat_symlink(struct mnt_idmap *idmap, struct inode *dir,
 }
 
 static inline int
-smoothfs_compat_rmdir(struct mnt_idmap *idmap, struct inode *dir,
+smoothfs_compat_rmdir(smoothfs_idmap_t *idmap, struct inode *dir,
 		      struct dentry *dentry)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
@@ -308,7 +348,7 @@ smoothfs_compat_lower_d_revalidate(const struct dentry_operations *lower_ops,
  */
 static inline void
 smoothfs_compat_init_renamedata(struct renamedata *rd,
-				struct mnt_idmap *idmap,
+				smoothfs_idmap_t *idmap,
 				struct dentry *old_parent,
 				struct dentry *old_dentry,
 				struct dentry *new_parent,
@@ -340,7 +380,7 @@ smoothfs_compat_init_renamedata(struct renamedata *rd,
  * tier), preserving the pre-rework behaviour. Returns 0 or a negative errno.
  */
 static inline int
-smoothfs_compat_rename(struct mnt_idmap *idmap,
+smoothfs_compat_rename(smoothfs_idmap_t *idmap,
 		       struct dentry *old_parent, const char *o_name,
 		       struct dentry *new_parent, const char *n_name)
 {
@@ -437,12 +477,16 @@ unlock:
  */
 static inline int
 smoothfs_compat_start_rename(struct renamedata *rd, struct dentry *old_dentry,
-			     struct dentry *new_dentry, struct qstr *new_name)
+			     struct dentry *new_dentry, const struct qstr *new_name)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 19, 0)
 	if (new_dentry)
 		return start_renaming_two_dentries(rd, old_dentry, new_dentry);
-	return start_renaming_dentry(rd, 0, old_dentry, new_name);
+	{
+		struct qstr local = { .name = new_name->name, .len = new_name->len,
+				      .hash = new_name->hash };
+		return start_renaming_dentry(rd, 0, old_dentry, &local);
+	}
 #else
 	struct dentry *trap, *new_d;
 	int err;

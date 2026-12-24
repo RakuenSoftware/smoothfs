@@ -27,7 +27,7 @@ struct posix_acl *smoothfs_get_inode_acl(struct inode *inode, int type, bool rcu
 	return get_inode_acl(lower, type);
 }
 
-int smoothfs_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
+int smoothfs_set_acl(smoothfs_idmap_t *idmap, struct dentry *dentry,
 		     struct posix_acl *acl, int type)
 {
 	struct dentry *lower = smoothfs_lower_dentry(dentry);
