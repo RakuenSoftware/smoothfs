@@ -253,13 +253,13 @@ static bool smoothfs_should_stage_truncate(struct smoothfs_sb_info *sbi,
 	return true;
 }
 
-static int smoothfs_materialize_parent_on_tier(struct mnt_idmap *idmap,
+static int smoothfs_materialize_parent_on_tier(smoothfs_idmap_t *idmap,
 					       struct super_block *sb,
 					       struct smoothfs_sb_info *sbi,
 					       u8 tier, const char *rel_path,
 					       struct path *out);
 
-static int smoothfs_stage_truncate_to_fast(struct mnt_idmap *idmap,
+static int smoothfs_stage_truncate_to_fast(smoothfs_idmap_t *idmap,
 					   struct dentry *dentry,
 					   struct iattr *attr)
 {
@@ -431,7 +431,7 @@ int smoothfs_lookup_rel_across_tiers(struct smoothfs_sb_info *sbi,
 	return -ENOENT;
 }
 
-static int smoothfs_materialize_parent_on_tier(struct mnt_idmap *idmap,
+static int smoothfs_materialize_parent_on_tier(smoothfs_idmap_t *idmap,
 					       struct super_block *sb,
 					       struct smoothfs_sb_info *sbi,
 					       u8 tier, const char *rel_path,
@@ -795,7 +795,7 @@ static struct dentry *smoothfs_lookup_inner(struct inode *dir,
 /* getattr / setattr                                                 */
 /* ----------------------------------------------------------------- */
 
-static int smoothfs_getattr(struct mnt_idmap *idmap, const struct path *path,
+static int smoothfs_getattr(smoothfs_idmap_t *idmap, const struct path *path,
 			    struct kstat *stat, u32 request_mask,
 			    unsigned int flags)
 {
@@ -847,10 +847,10 @@ static int smoothfs_getattr(struct mnt_idmap *idmap, const struct path *path,
 
 /* Privileged wrapper — covers the staging materialize/lookup + notify_change.
  * setattr_prepare (DAC) already ran against the smoothfs inode. See smoothfs_lookup. */
-static int smoothfs_setattr_inner(struct mnt_idmap *idmap, struct dentry *dentry,
+static int smoothfs_setattr_inner(smoothfs_idmap_t *idmap, struct dentry *dentry,
 				  struct iattr *attr);
 
-static int smoothfs_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
+static int smoothfs_setattr(smoothfs_idmap_t *idmap, struct dentry *dentry,
 			    struct iattr *attr)
 {
 	const struct cred *old =
@@ -861,7 +861,7 @@ static int smoothfs_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	return err;
 }
 
-static int smoothfs_setattr_inner(struct mnt_idmap *idmap, struct dentry *dentry,
+static int smoothfs_setattr_inner(smoothfs_idmap_t *idmap, struct dentry *dentry,
 				  struct iattr *attr)
 {
 	struct dentry *lower = smoothfs_lower_dentry(dentry);
@@ -938,20 +938,12 @@ static int smoothfs_setattr_inner(struct mnt_idmap *idmap, struct dentry *dentry
 /* ----------------------------------------------------------------- */
 
 /* Privileged wrapper — covers the backing lookup + create. See smoothfs_lookup. */
-static int smoothfs_create_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_create_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				 struct dentry *dentry, umode_t mode, bool excl);
 
-static int smoothfs_create(struct mnt_idmap *idmap, struct inode *dir,
-			   struct dentry *dentry, umode_t mode, bool excl)
-{
-	const struct cred *old = override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);
-	int err = smoothfs_create_inner(idmap, dir, dentry, mode, excl);
+SMOOTHFS_COMPAT_CREATE_WRAPPER(smoothfs_create, smoothfs_create_inner)
 
-	revert_creds(old);
-	return err;
-}
-
-static int smoothfs_create_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_create_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				 struct dentry *dentry, umode_t mode, bool excl)
 {
 	struct smoothfs_sb_info *sbi = SMOOTHFS_SB(dir->i_sb);
@@ -1088,10 +1080,10 @@ out:
  * enforced against that presented owner; only the lower-fs op is elevated.
  * Each op below is a thin privileged wrapper around an _inner implementation.
  */
-static int smoothfs_mknod_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_mknod_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				struct dentry *dentry, umode_t mode, dev_t rdev);
 
-static int smoothfs_mknod(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_mknod(smoothfs_idmap_t *idmap, struct inode *dir,
 			  struct dentry *dentry, umode_t mode, dev_t rdev)
 {
 	const struct cred *old = override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);
@@ -1101,7 +1093,7 @@ static int smoothfs_mknod(struct mnt_idmap *idmap, struct inode *dir,
 	return err;
 }
 
-static int smoothfs_mknod_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_mknod_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				struct dentry *dentry, umode_t mode, dev_t rdev)
 {
 	struct dentry *lower_parent = smoothfs_lower_dentry(dentry->d_parent);
@@ -1138,10 +1130,10 @@ static int smoothfs_mknod_inner(struct mnt_idmap *idmap, struct inode *dir,
 }
 
 /* Privileged wrapper — see smoothfs_mknod. */
-static int smoothfs_symlink_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_symlink_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				  struct dentry *dentry, const char *symname);
 
-static int smoothfs_symlink(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_symlink(smoothfs_idmap_t *idmap, struct inode *dir,
 			    struct dentry *dentry, const char *symname)
 {
 	const struct cred *old = override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);
@@ -1151,7 +1143,7 @@ static int smoothfs_symlink(struct mnt_idmap *idmap, struct inode *dir,
 	return err;
 }
 
-static int smoothfs_symlink_inner(struct mnt_idmap *idmap, struct inode *dir,
+static int smoothfs_symlink_inner(smoothfs_idmap_t *idmap, struct inode *dir,
 				  struct dentry *dentry, const char *symname)
 {
 	struct dentry *lower_parent = smoothfs_lower_dentry(dentry->d_parent);
@@ -1355,11 +1347,11 @@ static int smoothfs_unlink_inner(struct inode *dir, struct dentry *dentry)
 }
 
 /* Privileged wrapper — covers the backing lookup + mkdir. See smoothfs_lookup. */
-static struct dentry *smoothfs_mkdir_inner(struct mnt_idmap *idmap,
+static struct dentry *smoothfs_mkdir_inner(smoothfs_idmap_t *idmap,
 					   struct inode *dir,
 					   struct dentry *dentry, umode_t mode);
 
-static struct dentry *smoothfs_mkdir(struct mnt_idmap *idmap, struct inode *dir,
+static struct dentry *smoothfs_mkdir(smoothfs_idmap_t *idmap, struct inode *dir,
 				     struct dentry *dentry, umode_t mode)
 {
 	const struct cred *old = override_creds(SMOOTHFS_SB(dir->i_sb)->creator_cred);
@@ -1369,7 +1361,7 @@ static struct dentry *smoothfs_mkdir(struct mnt_idmap *idmap, struct inode *dir,
 	return ret;
 }
 
-static struct dentry *smoothfs_mkdir_inner(struct mnt_idmap *idmap,
+static struct dentry *smoothfs_mkdir_inner(smoothfs_idmap_t *idmap,
 					   struct inode *dir,
 					   struct dentry *dentry, umode_t mode)
 {
@@ -1623,12 +1615,12 @@ static void smoothfs_drop_stale_rename_target(struct super_block *sb,
 }
 
 /* Privileged wrapper — see smoothfs_mknod. */
-static int smoothfs_rename_inner(struct mnt_idmap *idmap,
+static int smoothfs_rename_inner(smoothfs_idmap_t *idmap,
 				 struct inode *old_dir, struct dentry *old_dentry,
 				 struct inode *new_dir, struct dentry *new_dentry,
 				 unsigned int flags);
 
-static int smoothfs_rename(struct mnt_idmap *idmap,
+static int smoothfs_rename(smoothfs_idmap_t *idmap,
 			   struct inode *old_dir, struct dentry *old_dentry,
 			   struct inode *new_dir, struct dentry *new_dentry,
 			   unsigned int flags)
@@ -1641,7 +1633,7 @@ static int smoothfs_rename(struct mnt_idmap *idmap,
 	return err;
 }
 
-static int smoothfs_rename_inner(struct mnt_idmap *idmap,
+static int smoothfs_rename_inner(smoothfs_idmap_t *idmap,
 				 struct inode *old_dir, struct dentry *old_dentry,
 				 struct inode *new_dir, struct dentry *new_dentry,
 				 unsigned int flags)

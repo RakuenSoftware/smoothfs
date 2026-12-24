@@ -713,7 +713,7 @@ extern const struct export_operations smoothfs_export_ops;
 
 /* acl.c — set under #ifdef CONFIG_FS_POSIX_ACL in callers */
 struct posix_acl *smoothfs_get_inode_acl(struct inode *inode, int type, bool rcu);
-int smoothfs_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
+int smoothfs_set_acl(smoothfs_idmap_t *idmap, struct dentry *dentry,
 		     struct posix_acl *acl, int type);
 
 /* oid.c */
